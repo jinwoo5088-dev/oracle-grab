@@ -39,3 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow disable oracle-grab --repo "$GITHUB_REPOSITORY"
+      # 10분 예약이 GitHub 사정으로 안 돌 때를 대비해, 끝나면 다음 실행을 스스로 예약
+      - name: 다음 실행 이어서 시작
+        if: always() && hashFiles('done') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run grab.yml --repo "$GITHUB_REPOSITORY" --ref main
