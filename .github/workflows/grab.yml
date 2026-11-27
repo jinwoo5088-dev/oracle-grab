@@ -29,6 +29,10 @@ jobs:
           OCI_KEY: ${{ secrets.OCI_KEY }}
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT: ${{ secrets.TG_CHAT }}
+          PJ_ENV: ${{ secrets.PJ_ENV }}
+          KIWOOM_APPKEY: ${{ secrets.KIWOOM_APPKEY }}
+          KIWOOM_SECRETKEY: ${{ secrets.KIWOOM_SECRETKEY }}
+          TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
         run: python grab.py --minutes 8
       - name: 다 끝났으면 자동 잡기 끄기
         if: hashFiles('done') != ''

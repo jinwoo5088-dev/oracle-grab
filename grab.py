@@ -11,7 +11,13 @@ GitHub Actions에서 오라클 무료 ARM 서버 잡기 (PC 꺼져 있어도 됨
   OCI_KEY     : 오라클 API 개인키 (.pem 파일 내용 그대로)
   TG_TOKEN    : 텔레그램 봇 토큰
   TG_CHAT     : 텔레그램 채팅 ID
+서버 자동 설치용 (있으면 서버가 처음 켜질 때 server/bootstrap.sh가 알아서 설치)
+  PJ_ENV            : PJ Company .env 파일 내용
+  KIWOOM_APPKEY     : 키움 appkey
+  KIWOOM_SECRETKEY  : 키움 secretkey
+  TS_AUTHKEY        : Tailscale 인증 키
 """
+import base64
 import argparse
 import os
 import re
@@ -64,6 +70,27 @@ def load_cfg():
     cfg["key_file"] = key_path
     oci.config.validate_config(cfg)
     return cfg
+
+
+BOOTSTRAP_URL = "https://raw.githubusercontent.com/jinwoo5088-dev/oracle-grab/main/server/bootstrap.sh"
+
+
+def user_data():
+    """서버가 처음 켜질 때 실행할 cloud-init (비밀값은 base64로 /etc/pj/secrets.env에)."""
+    enc = lambda v: base64.b64encode(v.strip().encode()).decode() if v and v.strip() else ""
+    lines = [f"{k}_B64={enc(os.getenv(k, ''))}" for k in
+             ("TG_TOKEN", "TG_CHAT", "PJ_ENV", "KIWOOM_APPKEY", "KIWOOM_SECRETKEY", "TS_AUTHKEY")]
+    secrets = "\n".join("      " + l for l in lines)
+    cfg = f"""#cloud-config
+write_files:
+  - path: /etc/pj/secrets.env
+    permissions: '0600'
+    content: |
+{secrets}
+runcmd:
+  - [bash, -c, "curl -fsSL {BOOTSTRAP_URL} -o /usr/local/bin/pj-bootstrap && chmod +x /usr/local/bin/pj-bootstrap && systemd-run --unit pj-bootstrap /usr/local/bin/pj-bootstrap"]
+"""
+    return base64.b64encode(cfg.encode()).decode()
 
 
 def capacity_err(e):
@@ -139,7 +166,7 @@ class Grab:
                     source_details=M.InstanceSourceViaImageDetails(image_id=self.image(),
                                                                    boot_volume_size_in_gbs=DISK_GB),
                     create_vnic_details=M.CreateVnicDetails(subnet_id=self.subnet(), assign_public_ip=True),
-                    metadata={"ssh_authorized_keys": PUBKEY})).data
+                    metadata={"ssh_authorized_keys": PUBKEY, "user_data": user_data()})).data
             except oci.exceptions.ServiceError as e:
                 last = e
                 if not capacity_err(e):
@@ -174,7 +201,8 @@ def main():
                 log("서버 잡힘!")
                 ip = g.public_ip(new.id)
                 tg(f"🎉 오라클 서버 잡았어요! (1코어·6GB)\n이름: {NAME}\nIP: {ip or '확인 중'}\n"
-                   f"이제 4코어·24GB로 키우기를 계속 시도할게요.")
+                   f"서버가 스스로 설치를 시작해요. 진행 상황도 텔레그램으로 와요.\n"
+                   f"그다음 4코어·24GB로 키우기를 계속 시도할게요.")
                 continue
             except oci.exceptions.ServiceError as e:
                 if capacity_err(e):
