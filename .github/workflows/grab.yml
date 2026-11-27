@@ -1,0 +1,37 @@
+name: oracle-grab
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # 10분마다 (GitHub 사정에 따라 조금 늦어질 수 있음)
+  workflow_dispatch:          # 수동 실행 버튼
+
+permissions:
+  actions: write              # 다 끝나면 스스로 끄기용
+  contents: read
+
+concurrency:
+  group: oracle-grab
+  cancel-in-progress: false
+
+jobs:
+  grab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q oci
+      - name: 서버 잡기 시도
+        env:
+          OCI_CONFIG: ${{ secrets.OCI_CONFIG }}
+          OCI_KEY: ${{ secrets.OCI_KEY }}
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT: ${{ secrets.TG_CHAT }}
+        run: python grab.py --minutes 8
+      - name: 다 끝났으면 자동 잡기 끄기
+        if: hashFiles('done') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow disable oracle-grab --repo "$GITHUB_REPOSITORY"
